@@ -77,12 +77,22 @@ class Instruct_Mapper:
         # geometry 
         current_navigable_point = self.current_pcd.select_by_index((self.current_pcd.point.positions[:,2]<self.floor_height).nonzero()[0])
         current_navigable_position = current_navigable_point.point.positions.cpu().numpy()
-        standing_position = np.array([self.current_position[0],self.current_position[1],current_navigable_position[:,2].mean()])
-        interpolate_points = np.linspace(np.ones_like(current_navigable_position)*standing_position,current_navigable_position,25).reshape(-1,3)
-        interpolate_points = interpolate_points[(interpolate_points[:,2] > self.floor_height-0.2) & (interpolate_points[:,2] < self.floor_height+0.2)]
-        interpolate_colors = np.ones_like(interpolate_points) * 100
+        if len(current_navigable_position) > 0:
+            standing_position = np.array([self.current_position[0],self.current_position[1],current_navigable_position[:,2].mean()])
+        else:
+            standing_position = np.array([self.current_position[0],self.current_position[1],self.floor_height])
+        if len(current_navigable_position) > 0:
+            interpolate_points = np.linspace(np.ones_like(current_navigable_position)*standing_position,current_navigable_position,25).reshape(-1,3)
+            interpolate_points = interpolate_points[(interpolate_points[:,2] > self.floor_height-0.2) & (interpolate_points[:,2] < self.floor_height+0.2)]
+            interpolate_colors = np.ones_like(interpolate_points) * 100
+        else:
+            # If no navigable points found, create a small area around current position
+            interpolate_points = np.array([[self.current_position[0], self.current_position[1], self.floor_height]])
+            interpolate_colors = np.array([[100, 100, 100]])
         try:
+            o3d.cuda.release_cache()
             current_navigable_pcd = gpu_pointcloud_from_array(interpolate_points,interpolate_colors,self.pcd_device).voxel_down_sample(self.grid_resolution)
+            o3d.cuda.release_cache()
             self.navigable_pcd = gpu_merge_pointcloud(self.navigable_pcd,current_navigable_pcd).voxel_down_sample(self.pcd_resolution)
         except:
             self.navigable_pcd = self.useful_pcd.select_by_index((self.useful_pcd.point.positions[:,2]<self.floor_height).nonzero()[0])
@@ -99,7 +109,10 @@ class Instruct_Mapper:
         self.obstacle_pcd = self.useful_pcd.select_by_index((self.useful_pcd.point.positions[:,2]>self.floor_height+0.1).nonzero()[0])
         self.trajectory_pcd = gpu_pointcloud_from_array(np.array(self.trajectory_position),np.zeros((len(self.trajectory_position),3)),self.pcd_device)
         self.frontier_pcd = project_frontier(self.obstacle_pcd,self.navigable_pcd,self.floor_height+0.2,self.grid_resolution)
-        self.frontier_pcd[:,2] = self.navigable_pcd.point.positions.cpu().numpy()[:,2].mean()
+        if len(self.frontier_pcd) > 0 and self.navigable_pcd.point.positions.shape[0] > 0:
+            self.frontier_pcd[:,2] = self.navigable_pcd.point.positions.cpu().numpy()[:,2].mean()
+        elif len(self.frontier_pcd) > 0:
+            self.frontier_pcd[:,2] = self.floor_height
         self.frontier_pcd = gpu_pointcloud_from_array(self.frontier_pcd,np.ones((self.frontier_pcd.shape[0],3))*np.array([[255,0,0]]),self.pcd_device)
         self.update_iterations += 1
     

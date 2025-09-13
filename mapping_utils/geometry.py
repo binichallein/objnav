@@ -137,4 +137,3 @@ def eculidean_distance(posA,posB):
     pairwise_distance = np.sqrt(np.sum((posA_reshaped - posB_reshaped)**2, axis=2))
     return pairwise_distance
     
-

@@ -1,22 +1,39 @@
+# import sys
+# sys.path.insert(0, "/mnt/data/kaiwen/code/navigation/habitat-lab/habitat-lab")
 import habitat
-from habitat.config.read_write import read_write
+from omegaconf import OmegaConf
+from habitat.config import read_write
 from habitat.config.default_structured_configs import (
     CollisionsMeasurementConfig,
     FogOfWarConfig,
     TopDownMapMeasurementConfig,
 )
-HM3D_CONFIG_PATH = "<YOUR SAVE PATH>/habitat-lab/habitat-lab/habitat/config/benchmark/nav/objectnav/objectnav_hm3d.yaml"
-MP3D_CONFIG_PATH = "<YOUR SAVE PATH>/habitat-lab/habitat-lab/habitat/config/benchmark/nav/objectnav/objectnav_mp3d.yaml"
-R2R_CONFIG_PATH = "<YOUR SAVE PATH>/habitat-lab/habitat-lab/habitat/config/benchmark/nav/vln_r2r.yaml"
 
-def hm3d_config(path:str=HM3D_CONFIG_PATH,stage:str='val',episodes=200):
+HM3D_CONFIG_PATH = "/mnt/data/kaiwen/code/navigation/habitat-lab/habitat-lab/habitat/config/benchmark/nav/objectnav/objectnav_hm3d.yaml"
+MP3D_CONFIG_PATH = "/mnt/data/kaiwen/code/navigation/habitat-lab/habitat-lab/habitat/config/benchmark/nav/objectnav/objectnav_mp3d.yaml"
+R2R_CONFIG_PATH = "/mnt/data/kaiwen/code/navigation/habitat-lab/habitat-lab/habitat/config/benchmark/nav/vln_r2r.yaml"
+
+def hm3d_config(path:str=HM3D_CONFIG_PATH, stage:str='val', episodes=200):
     habitat_config = habitat.get_config(path)
+    new_conf = OmegaConf.create({
+        "habitat": {
+            "dataset": {
+                "scenes_dir": "/mnt/data/kaiwen/code/navigation/habitat-lab/data/versioned_data/hm3d-0.2/",
+                "data_path": "/mnt/data/kaiwen/code/navigation/habitat-lab/data/datasets/objectnav/hm3d/v2/{split}/{split}.json.gz",
+                "split": stage
+            },
+            "simulator": {
+                "scene_dataset": "/mnt/data/kaiwen/code/navigation/habitat-lab/data/versioned_data/hm3d-0.2/hm3d_v0.2/hm3d_annotated_basis.scene_dataset_config.json"
+            },
+            "environment": {
+                "iterator_options": {
+                    "num_episode_sample": episodes
+                }
+            }
+        }
+    })
+    habitat_config = OmegaConf.merge(habitat_config, new_conf)
     with read_write(habitat_config):
-        habitat_config.habitat.dataset.split = stage
-        habitat_config.habitat.dataset.scenes_dir = "/home/PJLAB/caiwenzhe/Desktop/dataset/scenes"
-        habitat_config.habitat.dataset.data_path = "/home/PJLAB/caiwenzhe/Desktop/dataset/habitat_task/objectnav/hm3d/v2/{split}/{split}.json.gz"
-        habitat_config.habitat.simulator.scene_dataset = "/home/PJLAB/caiwenzhe/Desktop/dataset/scenes/hm3d_v0.2/hm3d_annotated_basis.scene_dataset_config.json"
-        habitat_config.habitat.environment.iterator_options.num_episode_sample = episodes
         habitat_config.habitat.task.measurements.update(
         {
             "top_down_map": TopDownMapMeasurementConfig(
@@ -27,7 +44,7 @@ def hm3d_config(path:str=HM3D_CONFIG_PATH,stage:str='val',episodes=200):
                 draw_shortest_path=False,
                 draw_view_points=True,
                 draw_goal_positions=True,
-                draw_goal_aabbs=True,
+                draw_goal_aabbs=False,
                 fog_of_war=FogOfWarConfig(
                     draw=True,
                     visibility_dist=5.0,

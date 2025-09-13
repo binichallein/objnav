@@ -1,3 +1,5 @@
+# import sys
+# sys.path.insert(0, "/mnt/data/kaiwen/code/navigation/habitat-lab/habitat-lab")
 import habitat
 import numpy as np
 import cv2
@@ -104,7 +106,7 @@ class HM3D_Objnav_Agent:
     def save_trajectory(self,dir="./tmp_objnav/"):
         import imageio
         import os
-        os.makedirs(dir)
+        os.makedirs(dir, exist_ok=True)
 
         self.mapper.save_pointcloud_debug(dir) 
         fps_writer = imageio.get_writer(dir+"fps.mp4", fps=4)
@@ -141,7 +143,9 @@ class HM3D_Objnav_Agent:
         semantic_clue = {'observed object':self.observed_objects}
         query_content = "<Navigation Instruction>:{}, <Previous Plan>:{}, <Semantic Clue>:{}".format(self.instruct_goal,"{" + self.trajectory_summary + "}",semantic_clue)
         self.gpt_trajectory.append("Input:\n%s \n"%query_content)
-        for i in range(10):
+        raw_answer = ""
+        # answer = 0
+        for i in range(200):
             try:
                 raw_answer = gpt_response(query_content,CHAINON_PROMPT)
                 print("GPT-4 Output Response: %s"%raw_answer)
@@ -165,15 +169,52 @@ class HM3D_Objnav_Agent:
         cv2.imwrite("monitor-panoramic.jpg",inference_image)
         text_content = "<Navigation Instruction>:{}\n <Sub Instruction>:{}".format(self.instruct_goal,self.trajectory_summary.split("-")[-2] + "-" + self.trajectory_summary.split("-")[-1])
         self.gptv_trajectory.append("\nInput:\n%s \n"%text_content)
-        for i in range(10):
+        raw_answer = ""
+        # answer = 0
+        for i in range(200):
             try:
+                print(f"GPT-4V API Call attempt {i+1}/200...")
                 raw_answer = gptv_response(text_content,inference_image,GPT4V_PROMPT)
-                print("GPT-4V Output Response: %s"%raw_answer)
-                answer = raw_answer[raw_answer.index("Judgement: Direction"):]
-                answer = answer.replace(" ","")
-                answer = int(answer.split("Direction")[-1])
-                break
-            except:
+                print("GPT-4V Raw Response: %s"%raw_answer)
+                # Handle both "Judgement:" and "Judgment:" spellings, and with/without "Direction"
+                if "Judgement:" in raw_answer or "Judgment:" in raw_answer:
+                    # Try to find the pattern
+                    if "Judgement: Direction" in raw_answer:
+                        answer = raw_answer[raw_answer.index("Judgement: Direction"):]
+                        answer = answer.replace(" ","")
+                        answer = int(answer.split("Direction")[-1])
+                    elif "Judgment: Direction" in raw_answer:
+                        answer = raw_answer[raw_answer.index("Judgment: Direction"):]
+                        answer = answer.replace(" ","")
+                        answer = int(answer.split("Direction")[-1])
+                    elif "Judgement:" in raw_answer:
+                        # Extract just the number after "Judgement:"
+                        judgement_part = raw_answer[raw_answer.index("Judgement:"):]
+                        import re
+                        numbers = re.findall(r'\d+', judgement_part)
+                        if numbers:
+                            answer = int(numbers[0])
+                        else:
+                            continue
+                    elif "Judgment:" in raw_answer:
+                        # Extract just the number after "Judgment:"
+                        judgment_part = raw_answer[raw_answer.index("Judgment:"):]
+                        import re
+                        numbers = re.findall(r'\d+', judgment_part)
+                        if numbers:
+                            answer = int(numbers[0])
+                        else:
+                            continue
+                    print("GPT-4V Output Response: %s, Parsed Direction: %d"%(raw_answer, answer))
+                    break
+                else:
+                    print("GPT-4V response missing expected format, retrying...")
+                    continue
+            except Exception as e:
+                print(f"GPT-4V API call failed: {e}")
+                if i > 10:  # After 10 attempts, break to avoid infinite loop
+                    print("Too many API failures, using random direction")
+                    break
                 continue
         self.gptv_trajectory.append("GPT-4V Answer:\n%s"%raw_answer)
         self.panoramic_trajectory.append(inference_image)
